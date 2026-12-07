@@ -207,7 +207,7 @@
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
         <div>
           <h3 class="text-base font-bold text-slate-900">Kelola Tim Peserta</h3>
-          <p class="text-xs text-slate-500">Tambahkan tim kelas. Sistem otomatis menyesuaikan slot bagan (4, 8, atau 16).</p>
+          <p class="text-xs text-slate-500">Tambahkan tim kelas (2–32 tim). Sistem otomatis menyesuaikan slot bagan.</p>
         </div>
         <button data-close-modal="modal-teams" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
           <i data-lucide="x" class="w-5 h-5"></i>
@@ -281,12 +281,8 @@
             </select>
           </div>
           <div id="wrap-initial-teams">
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Jumlah Slot Awal</label>
-            <select id="input-event-size" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
-              <option value="4">4 Tim</option>
-              <option value="8" selected>8 Tim</option>
-              <option value="16">16 Tim</option>
-            </select>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Jumlah Tim (2–32)</label>
+            <input id="input-event-size" type="number" min="2" max="32" value="8" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
           </div>
         </div>
         <div class="flex justify-end gap-2 pt-2">
@@ -413,7 +409,7 @@
       function nextPowerOfTwo(n) {
         let p = 2;
         while (p < n) p *= 2;
-        return Math.min(Math.max(p, 4), 16);
+        return Math.min(Math.max(p, 2), 32);
       }
 
       function getRoundTitle(roundIdx, totalRounds) {
@@ -422,24 +418,30 @@
         if (remaining === 2) return 'Semifinal';
         if (remaining === 3) return 'Perempat Final';
         if (remaining === 4) return '16 Besar';
+        if (remaining === 5) return '32 Besar';
         return `Babak ${roundIdx + 1}`;
       }
 
       function buildBracketFromTeams(teamNames) {
-        const cleanTeams = teamNames.map(t => t.trim()).filter(Boolean).slice(0, 16);
+        const cleanTeams = teamNames.map(t => t.trim()).filter(Boolean).slice(0, 32);
         const size = nextPowerOfTwo(cleanTeams.length);
-        const padded = [...cleanTeams];
-        while (padded.length < size) {
-          padded.push('BYE');
+        const numMatches = size / 2;
+        const byeCount = Math.max(0, size - cleanTeams.length);
+
+        const byeMatchIndices = new Set();
+        for (let i = 0; i < byeCount; i++) {
+          const idx = Math.floor(((i + 0.5) * numMatches) / byeCount);
+          byeMatchIndices.add(idx);
         }
 
         const totalRounds = Math.log2(size);
         const rounds = [];
 
         const r0 = [];
-        for (let i = 0; i < size; i += 2) {
-          const t1 = padded[i];
-          const t2 = padded[i + 1];
+        let cursor = 0;
+        for (let m = 0; m < numMatches; m++) {
+          const t1 = cleanTeams[cursor++] || 'BYE';
+          const t2 = byeMatchIndices.has(m) ? 'BYE' : (cleanTeams[cursor++] || 'BYE');
           const match = {
             id: uid('m'),
             team1: t1,
@@ -695,14 +697,21 @@
         const header = document.createElement('div');
         header.className = 'px-3 py-1.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-2 text-[11px] text-slate-500';
         const infoText = [match.time, match.venue].filter(Boolean).join(' • ');
-        header.innerHTML = `
-          <span class="font-bold text-slate-600">${escapeHtml(roundLabel)}</span>
-          <button type="button" class="no-print inline-flex items-center gap-1 hover:text-indigo-600 transition truncate max-w-[125px]" title="Atur jadwal & lokasi">
-            <i data-lucide="clock" class="w-3 h-3 shrink-0"></i>
-            <span class="truncate">${infoText ? escapeHtml(infoText) : 'Atur jadwal'}</span>
-          </button>
-        `;
-        header.querySelector('button').addEventListener('click', () => openMatchInfoModal(roundIdx, matchIdx, isThirdPlace));
+        if (isByeMatch) {
+          header.innerHTML = `
+            <span class="font-bold text-slate-600">${escapeHtml(roundLabel)}</span>
+            <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold">Lolos BYE</span>
+          `;
+        } else {
+          header.innerHTML = `
+            <span class="font-bold text-slate-600">${escapeHtml(roundLabel)}</span>
+            <button type="button" class="no-print inline-flex items-center gap-1 hover:text-indigo-600 transition truncate max-w-[125px]" title="Atur jadwal & lokasi">
+              <i data-lucide="clock" class="w-3 h-3 shrink-0"></i>
+              <span class="truncate">${infoText ? escapeHtml(infoText) : 'Atur jadwal'}</span>
+            </button>
+          `;
+          header.querySelector('button').addEventListener('click', () => openMatchInfoModal(roundIdx, matchIdx, isThirdPlace));
+        }
         card.appendChild(header);
 
         [1, 2].forEach(slotNum => {
@@ -951,7 +960,7 @@
         const targetSize = nextPowerOfTwo(Math.max(draftTeams.length, 2));
         const byeCount = Math.max(0, targetSize - draftTeams.length);
         document.getElementById('modal-slot-info').textContent =
-          `Bagan ${targetSize} Slot` + (byeCount > 0 ? ` (${byeCount} BYE)` : '');
+          `Bagan ${targetSize} Slot` + (byeCount > 0 ? ` (${byeCount} tim dapat BYE)` : '');
 
         if (draftTeams.length === 0) {
           list.innerHTML = '<p class="text-xs text-slate-400 text-center py-4">Belum ada tim. Tambahkan tim di atas.</p>';
@@ -1020,8 +1029,8 @@
         const input = document.getElementById('input-team-name');
         const val = input.value.trim();
         if (!val) return;
-        if (draftTeams.length >= 16) {
-          showToast('Maksimal 16 tim per cabang lomba.', 'warning');
+        if (draftTeams.length >= 32) {
+          showToast('Maksimal 32 tim per cabang lomba.', 'warning');
           return;
         }
         draftTeams.push(val);
@@ -1053,7 +1062,7 @@
 
       document.getElementById('btn-apply-bulk').addEventListener('click', () => {
         const raw = document.getElementById('textarea-bulk-teams').value;
-        const lines = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 16);
+        const lines = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 32);
         if (lines.length < 2) {
           showToast('Masukkan minimal 2 nama tim.', 'warning');
           return;
@@ -1141,6 +1150,7 @@
         document.getElementById('modal-event-title').textContent = 'Tambah Cabang Lomba';
         document.getElementById('input-event-name').value = '';
         document.getElementById('input-event-category').value = 'Olahraga';
+        document.getElementById('input-event-size').value = 8;
         document.getElementById('wrap-initial-teams').classList.remove('hidden');
         openModal('modal-event');
       });
@@ -1169,7 +1179,7 @@
           }
           showToast('Info lomba diperbarui.', 'success');
         } else {
-          const size = parseInt(document.getElementById('input-event-size').value, 10) || 8;
+          const size = Math.min(32, Math.max(2, parseInt(document.getElementById('input-event-size').value, 10) || 8));
           const defaultTeams = Array.from({ length: size }, (_, i) => `Tim ${i + 1}`);
           const newEv = {
             id: uid('ev'),
