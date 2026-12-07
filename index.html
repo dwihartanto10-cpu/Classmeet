@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bagan Lomba Classmeet — Generator & Pengelola Turnamen</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+
+    .bracket-scroll::-webkit-scrollbar {
+      height: 8px;
+      width: 8px;
+    }
+    .bracket-scroll::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 9999px;
+    }
+    .bracket-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .bracket-scroll::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    .match-card {
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+    .match-card:hover {
+      box-shadow: 0 10px 20px -6px rgba(15, 23, 42, 0.1);
+    }
+
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+
+    @media print {
+      body {
+        background: #ffffff !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-only {
+        display: block !important;
+      }
+      .bracket-scroll {
+        overflow: visible !important;
+      }
+      #bracket-canvas-wrap {
+        transform: scale(1) !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="no-print sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <i data-lucide="trophy" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate">Bagan Lomba Classmeet</h1>
+          <p class="text-xs text-slate-500 truncate">Kelola cabang lomba, undi tim, dan catat skor sistem gugur</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="btn-add-event" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>Tambah Lomba</span>
+        </button>
+        <button id="btn-export-json" type="button" title="Simpan data ke file JSON" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-medium transition">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Simpan JSON</span>
+        </button>
+        <label class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-medium transition cursor-pointer" title="Muat data dari file JSON">
+          <i data-lucide="upload" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Muat JSON</span>
+          <input id="input-import-json" type="file" accept="application/json,.json" class="hidden" />
+        </label>
+        <button id="btn-print" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-medium transition">
+          <i data-lucide="printer" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Cetak</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Event Tabs -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 pb-2.5 flex items-center gap-2 overflow-x-auto bracket-scroll" id="event-tabs"></div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+    <!-- Event Overview & Controls Bar -->
+    <section class="no-print bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="flex items-start sm:items-center gap-3 flex-wrap">
+          <div id="event-badge" class="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold uppercase tracking-wider"></div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 id="current-event-title" class="text-lg font-bold text-slate-900"></h2>
+              <button id="btn-edit-event-meta" type="button" class="p-1 rounded-md text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition" title="Ubah nama lomba">
+                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <p id="current-event-stats" class="text-xs text-slate-500 mt-0.5"></p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-manage-teams" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs sm:text-sm font-semibold transition">
+            <i data-lucide="users" class="w-4 h-4 text-indigo-600"></i>
+            <span>Kelola Tim (<span id="team-count-label">0</span>)</span>
+          </button>
+          <button id="btn-shuffle-bracket" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs sm:text-sm font-semibold transition">
+            <i data-lucide="shuffle" class="w-4 h-4"></i>
+            <span>Acak Bagan</span>
+          </button>
+          <label class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs sm:text-sm font-medium text-slate-700 cursor-pointer select-none">
+            <input id="toggle-third-place" type="checkbox" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span>Perebutan Juara 3</span>
+          </label>
+          <button id="btn-reset-scores" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs sm:text-sm font-semibold transition">
+            <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+            <span>Reset Skor</span>
+          </button>
+          <button id="btn-delete-event" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-slate-200 hover:border-rose-300 hover:bg-rose-50 text-slate-500 hover:text-rose-600 text-xs sm:text-sm transition" title="Hapus cabang lomba ini">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Champion Podium Banner -->
+    <section id="podium-section" class="hidden bg-gradient-to-r from-amber-50 via-yellow-50 to-emerald-50 border border-amber-200 rounded-2xl p-4 sm:p-5 shadow-sm">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-2xl bg-amber-400 text-amber-950 flex items-center justify-center shadow-sm shrink-0">
+            <i data-lucide="crown" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <p class="text-xs font-bold uppercase tracking-wider text-amber-700">Hasil Akhir Turnamen</p>
+            <h3 class="text-lg sm:text-xl font-extrabold text-slate-900" id="podium-headline">Juara Telah Ditentukan!</h3>
+          </div>
+        </div>
+        <div id="podium-cards" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 flex-1 md:max-w-2xl"></div>
+      </div>
+    </section>
+
+    <!-- Bracket Workspace -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+      <div class="no-print px-4 py-2.5 border-b border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 text-xs text-slate-600">
+          <i data-lucide="info" class="w-4 h-4 text-indigo-500 shrink-0"></i>
+          <span>Isi skor pertandingan atau klik nama tim untuk meloloskannya ke babak berikutnya.</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="btn-zoom-out" type="button" class="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 transition" title="Perkecil">
+            <i data-lucide="zoom-out" class="w-4 h-4"></i>
+          </button>
+          <span id="zoom-label" class="text-xs font-semibold text-slate-700 w-11 text-center">100%</span>
+          <button id="btn-zoom-in" type="button" class="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 transition" title="Perbesar">
+            <i data-lucide="zoom-in" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Print Header -->
+      <div class="hidden print-only p-4 border-b border-slate-200 text-center">
+        <h2 class="text-xl font-extrabold text-slate-900" id="print-title"></h2>
+        <p class="text-xs text-slate-500 mt-1" id="print-subtitle"></p>
+      </div>
+
+      <!-- Bracket Area -->
+      <div class="bracket-scroll overflow-x-auto p-4 sm:p-6 bg-slate-50/40 min-h-[420px]">
+        <div id="bracket-canvas-wrap" class="origin-top-left transition-transform duration-150 inline-block min-w-full">
+          <div id="bracket-container" class="relative flex items-stretch gap-8 sm:gap-12"></div>
+          <div id="third-place-container" class="mt-8 pt-6 border-t border-dashed border-slate-200 hidden"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal: Kelola Tim -->
+  <div id="modal-teams" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Kelola Tim Peserta</h3>
+          <p class="text-xs text-slate-500">Tambahkan tim kelas. Sistem otomatis menyesuaikan slot bagan (4, 8, atau 16).</p>
+        </div>
+        <button data-close-modal="modal-teams" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4">
+        <form id="form-add-team" class="flex gap-2">
+          <input id="input-team-name" type="text" placeholder="Contoh: XI IPA 2 atau XII RPL 1" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" maxlength="40" />
+          <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition shrink-0">
+            Tambah
+          </button>
+        </form>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-medium text-slate-500">Isi cepat:</span>
+          <button type="button" data-preset="4" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 transition">4 Tim</button>
+          <button type="button" data-preset="8" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 transition">8 Tim</button>
+          <button type="button" data-preset="16" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 transition">16 Tim</button>
+          <button type="button" id="btn-toggle-bulk" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-xs font-semibold text-indigo-700 transition ml-auto">Tempel Daftar</button>
+        </div>
+
+        <div id="bulk-paste-area" class="hidden space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <label class="block text-xs font-semibold text-slate-700">Masukkan daftar tim (satu nama per baris):</label>
+          <textarea id="textarea-bulk-teams" rows="4" placeholder="X-A&#10;X-B&#10;XI-A&#10;XI-B" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+          <div class="flex justify-end gap-2">
+            <button type="button" id="btn-apply-bulk" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Terapkan Daftar</button>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            <span>Daftar Tim (<span id="modal-team-count">0</span>)</span>
+            <span id="modal-slot-info" class="text-indigo-600"></span>
+          </div>
+          <div id="modal-team-list" class="space-y-2 max-h-60 overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50 flex items-center justify-between gap-2">
+        <span class="text-xs text-slate-500">Perubahan tim akan membangun ulang bagan.</span>
+        <button id="btn-save-teams" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition">
+          Simpan & Buat Bagan
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Tambah / Edit Cabang Lomba -->
+  <div id="modal-event" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 id="modal-event-title" class="text-base font-bold text-slate-900">Tambah Cabang Lomba</h3>
+        <button data-close-modal="modal-event" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="form-event" class="p-5 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Lomba</label>
+          <input id="input-event-name" type="text" required placeholder="Contoh: Basket 3x3 Putra" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" maxlength="50" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Kategori / Label</label>
+            <select id="input-event-category" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="Olahraga">Olahraga</option>
+              <option value="E-Sport">E-Sport</option>
+              <option value="Permainan">Permainan</option>
+              <option value="Seni & Cerdas">Seni & Cerdas</option>
+            </select>
+          </div>
+          <div id="wrap-initial-teams">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Jumlah Slot Awal</label>
+            <select id="input-event-size" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="4">4 Tim</option>
+              <option value="8" selected>8 Tim</option>
+              <option value="16">16 Tim</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button data-close-modal="modal-event" type="button" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50">Batal</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Jadwal / Info Pertandingan -->
+  <div id="modal-match-info" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">Info Pertandingan</h3>
+        <button data-close-modal="modal-match-info" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="form-match-info" class="p-5 space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Waktu / Sesi</label>
+          <input id="input-match-time" type="text" placeholder="Contoh: Senin, 09:00 WIB" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" maxlength="40" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Lokasi / Lapangan</label>
+          <input id="input-match-venue" type="text" placeholder="Contoh: Lapangan Utama" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" maxlength="40" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button data-close-modal="modal-match-info" type="button" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50">Batal</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Konfirmasi Aksi -->
+  <div id="modal-confirm" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-5 space-y-4">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h3 id="confirm-title" class="text-base font-bold text-slate-900">Konfirmasi</h3>
+          <p id="confirm-message" class="text-xs text-slate-600 mt-1"></p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button id="btn-confirm-cancel" type="button" class="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs sm:text-sm font-medium hover:bg-slate-50">Batal</button>
+        <button id="btn-confirm-ok" type="button" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold">Ya, Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="no-print fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'classmeet_bracket_state_v1';
+
+      let state = {
+        activeEventId: null,
+        zoom: 1,
+        events: []
+      };
+
+      let draftTeams = [];
+      let editingEventId = null;
+      let editingMatchRef = null;
+      let confirmCallback = null;
+
+      function uid(prefix = 'id') {
+        return prefix + '_' + Math.random().toString(36).slice(2, 9);
+      }
+
+      function showToast(message, type = 'info') {
+        const container = document.getElementById('toast-container');
+        const colors = {
+          info: 'bg-slate-900 text-white',
+          success: 'bg-emerald-600 text-white',
+          warning: 'bg-amber-500 text-slate-950',
+          error: 'bg-rose-600 text-white'
+        };
+        const el = document.createElement('div');
+        el.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all duration-200 ${colors[type] || colors.info}`;
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.classList.add('opacity-0', 'translate-y-2');
+          setTimeout(() => el.remove(), 220);
+        }, 2600);
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {
+          // Ignore storage errors
+        }
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && Array.isArray(parsed.events) && parsed.events.length > 0) {
+              state = parsed;
+              if (!state.activeEventId || !state.events.some(ev => ev.id === state.activeEventId)) {
+                state.activeEventId = state.events[0].id;
+              }
+              return;
+            }
+          }
+        } catch (e) {
+          // Fallback to seed
+        }
+        state = createInitialSeedState();
+        saveState();
+      }
+
+      function nextPowerOfTwo(n) {
+        let p = 2;
+        while (p < n) p *= 2;
+        return Math.min(Math.max(p, 4), 16);
+      }
+
+      function getRoundTitle(roundIdx, totalRounds) {
+        const remaining = totalRounds - roundIdx;
+        if (remaining === 1) return 'Final';
+        if (remaining === 2) return 'Semifinal';
+        if (remaining === 3) return 'Perempat Final';
+        if (remaining === 4) return '16 Besar';
+        return `Babak ${roundIdx + 1}`;
+      }
+
+      function buildBracketFromTeams(teamNames) {
+        const cleanTeams = teamNames.map(t => t.trim()).filter(Boolean).slice(0, 16);
+        const size = nextPowerOfTwo(cleanTeams.length);
+        const padded = [...cleanTeams];
+        while (padded.length < size) {
+          padded.push('BYE');
+        }
+
+        const totalRounds = Math.log2(size);
+        const rounds = [];
+
+        const r0 = [];
+        for (let i = 0; i < size; i += 2) {
+          const t1 = padded[i];
+          const t2 = padded[i + 1];
+          const match = {
+            id: uid('m'),
+            team1: t1,
+            team2: t2,
+            score1: null,
+            score2: null,
+            winner: null,
+            time: '',
+            venue: ''
+          };
+          if (t1 === 'BYE' && t2 !== 'BYE') match.winner = 2;
+          else if (t2 === 'BYE' && t1 !== 'BYE') match.winner = 1;
+          else if (t1 === 'BYE' && t2 === 'BYE') match.winner = 1;
+          r0.push(match);
+        }
+        rounds.push(r0);
+
+        for (let r = 1; r < totalRounds; r++) {
+          const prevCount = rounds[r - 1].length;
+          const rMatches = [];
+          for (let i = 0; i < prevCount / 2; i++) {
+            rMatches.push({
+              id: uid('m'),
+              team1: null,
+              team2: null,
+              score1: null,
+              score2: null,
+              winner: null,
+              time: '',
+              venue: ''
+            });
+          }
+          rounds.push(rMatches);
+        }
+
+        const thirdPlace = {
+          id: uid('m3'),
+          team1: null,
+          team2: null,
+          score1: null,
+          score2: null,
+          winner: null,
+          time: '',
+          venue: ''
+        };
+
+        const eventObj = {
+          teams: cleanTeams,
+          rounds,
+          thirdPlace
+        };
+        recomputeBracket(eventObj);
+        return eventObj;
+      }
+
+      function getLoserName(match) {
+        if (!match || !match.winner) return null;
+        const loser = match.winner === 1 ? match.team2 : match.team1;
+        return loser && loser !== 'BYE' ? loser : null;
+      }
+
+      function getWinnerName(match) {
+        if (!match || !match.winner) return null;
+        return match.winner === 1 ? match.team1 : match.team2;
+      }
+
+      function recomputeBracket(ev) {
+        const rounds = ev.rounds;
+        for (let r = 0; r < rounds.length; r++) {
+          for (let m = 0; m < rounds[r].length; m++) {
+            const match = rounds[r][m];
+            if (match.team1 === 'BYE' && match.team2 && match.team2 !== 'BYE') {
+              match.winner = 2;
+            } else if (match.team2 === 'BYE' && match.team1 && match.team1 !== 'BYE') {
+              match.winner = 1;
+            } else if (match.team1 === 'BYE' && match.team2 === 'BYE') {
+              match.winner = 1;
+            } else if (!match.team1 || !match.team2) {
+              match.winner = null;
+              match.score1 = null;
+              match.score2 = null;
+            }
+
+            if (r + 1 < rounds.length) {
+              const nextMatch = rounds[r + 1][Math.floor(m / 2)];
+              const slot = m % 2 === 0 ? 'team1' : 'team2';
+              const newTeam = getWinnerName(match);
+              if (nextMatch[slot] !== newTeam) {
+                nextMatch[slot] = newTeam;
+                nextMatch.winner = null;
+                nextMatch.score1 = null;
+                nextMatch.score2 = null;
+              }
+            }
+          }
+        }
+
+        if (ev.thirdPlace && rounds.length >= 2) {
+          const sfRound = rounds[rounds.length - 2];
+          const l1 = getLoserName(sfRound[0]);
+          const l2 = getLoserName(sfRound[1]);
+          if (ev.thirdPlace.team1 !== l1 || ev.thirdPlace.team2 !== l2) {
+            ev.thirdPlace.team1 = l1;
+            ev.thirdPlace.team2 = l2;
+            ev.thirdPlace.winner = null;
+            ev.thirdPlace.score1 = null;
+            ev.thirdPlace.score2 = null;
+          }
+        }
+      }
+
+      function createInitialSeedState() {
+        const futsalData = buildBracketFromTeams([
+          'X-A', 'X-B', 'XI-A', 'XI-B', 'XI-C', 'XII-A', 'XII-B', 'XII-C'
+        ]);
+        const r0 = futsalData.rounds[0];
+        r0[0].score1 = 3; r0[0].score2 = 1; r0[0].winner = 1; r0[0].time = '08:00'; r0[0].venue = 'Lapangan A';
+        r0[1].score1 = 0; r0[1].score2 = 2; r0[1].winner = 2; r0[1].time = '08:30'; r0[1].venue = 'Lapangan A';
+        r0[2].score1 = 4; r0[2].score2 = 2; r0[2].winner = 1; r0[2].time = '09:00'; r0[2].venue = 'Lapangan A';
+        r0[3].score1 = 1; r0[3].score2 = 3; r0[3].winner = 2; r0[3].time = '09:30'; r0[3].venue = 'Lapangan A';
+        recomputeBracket(futsalData);
+
+        const mlData = buildBracketFromTeams([
+          'X-RPL', 'XI-TKJ', 'XII-MM', 'XI-RPL'
+        ]);
+        mlData.rounds[0][0].time = '10:00'; mlData.rounds[0][0].venue = 'Aula Sekolah';
+        mlData.rounds[0][1].time = '10:45'; mlData.rounds[0][1].venue = 'Aula Sekolah';
+
+        return {
+          activeEventId: 'ev_futsal',
+          zoom: 1,
+          events: [
+            {
+              id: 'ev_futsal',
+              name: 'Futsal Putra',
+              category: 'Olahraga',
+              enableThirdPlace: true,
+              ...futsalData
+            },
+            {
+              id: 'ev_ml',
+              name: 'Mobile Legends',
+              category: 'E-Sport',
+              enableThirdPlace: true,
+              ...mlData
+            }
+          ]
+        };
+      }
+
+      function getActiveEvent() {
+        return state.events.find(e => e.id === state.activeEventId) || state.events[0];
+      }
+
+      function renderEventTabs() {
+        const container = document.getElementById('event-tabs');
+        container.innerHTML = '';
+        state.events.forEach(ev => {
+          const isActive = ev.id === state.activeEventId;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition flex items-center gap-2 ${
+            isActive
+              ? 'bg-indigo-600 text-white shadow-xs'
+              : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+          }`;
+          btn.innerHTML = `<span>${escapeHtml(ev.name)}</span><span class="px-1.5 py-0.5 rounded text-[10px] ${isActive ? 'bg-indigo-500 text-white' : 'bg-white text-slate-500'}">${ev.teams.length}</span>`;
+          btn.addEventListener('click', () => {
+            state.activeEventId = ev.id;
+            saveState();
+            renderAll();
+          });
+          container.appendChild(btn);
+        });
+      }
+
+      function renderEventHeader(ev) {
+        document.getElementById('event-badge').textContent = ev.category || 'Lomba';
+        document.getElementById('current-event-title').textContent = ev.name;
+        document.getElementById('team-count-label').textContent = ev.teams.length;
+        document.getElementById('toggle-third-place').checked = !!ev.enableThirdPlace;
+
+        const totalMatches = ev.rounds.reduce((acc, r) => acc + r.length, 0) + (ev.enableThirdPlace ? 1 : 0);
+        const completedMatches = ev.rounds.reduce(
+          (acc, r) => acc + r.filter(m => m.winner && m.team1 !== 'BYE' && m.team2 !== 'BYE').length,
+          0
+        ) + (ev.enableThirdPlace && ev.thirdPlace?.winner ? 1 : 0);
+
+        document.getElementById('current-event-stats').textContent =
+          `${ev.teams.length} tim peserta • ${completedMatches} dari ${totalMatches} pertandingan selesai`;
+
+        document.getElementById('print-title').textContent = `Bagan Pertandingan — ${ev.name}`;
+        document.getElementById('print-subtitle').textContent = `Kategori: ${ev.category} • ${ev.teams.length} Tim Peserta`;
+      }
+
+      function renderPodium(ev) {
+        const finalRound = ev.rounds[ev.rounds.length - 1];
+        const finalMatch = finalRound ? finalRound[0] : null;
+        const podiumSection = document.getElementById('podium-section');
+        const podiumCards = document.getElementById('podium-cards');
+
+        if (!finalMatch || !finalMatch.winner) {
+          podiumSection.classList.add('hidden');
+          return;
+        }
+
+        const champion = getWinnerName(finalMatch);
+        const runnerUp = getLoserName(finalMatch);
+        const third = ev.enableThirdPlace && ev.thirdPlace?.winner ? getWinnerName(ev.thirdPlace) : null;
+
+        document.getElementById('podium-headline').textContent = `${champion} Juara ${ev.name}!`;
+        podiumCards.innerHTML = '';
+
+        const items = [
+          { rank: 'Juara 1', name: champion, style: 'bg-amber-100 border-amber-300 text-amber-950', icon: 'trophy' },
+          { rank: 'Juara 2', name: runnerUp || '-', style: 'bg-slate-100 border-slate-300 text-slate-800', icon: 'medal' },
+        ];
+        if (ev.enableThirdPlace) {
+          items.push({
+            rank: 'Juara 3',
+            name: third || 'Menunggu hasil',
+            style: 'bg-orange-50 border-orange-200 text-orange-900',
+            icon: 'award'
+          });
+        }
+
+        items.forEach(item => {
+          const card = document.createElement('div');
+          card.className = `rounded-xl border px-3.5 py-2.5 flex items-center gap-2.5 ${item.style}`;
+          card.innerHTML = `
+            <i data-lucide="${item.icon}" class="w-4 h-4 shrink-0"></i>
+            <div class="min-w-0">
+              <p class="text-[10px] font-bold uppercase tracking-wider opacity-75">${item.rank}</p>
+              <p class="text-sm font-extrabold truncate">${escapeHtml(item.name)}</p>
+            </div>
+          `;
+          podiumCards.appendChild(card);
+        });
+
+        podiumSection.classList.remove('hidden');
+      }
+
+      function createMatchCard(ev, match, roundIdx, matchIdx, isThirdPlace = false) {
+        const card = document.createElement('div');
+        card.className = 'match-card w-64 bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden';
+
+        const isByeMatch = match.team1 === 'BYE' || match.team2 === 'BYE';
+        const canPlay = match.team1 && match.team2 && !isByeMatch;
+        const roundLabel = isThirdPlace
+          ? 'Perebutan Juara 3'
+          : `${getRoundTitle(roundIdx, ev.rounds.length)} #${matchIdx + 1}`;
+
+        const header = document.createElement('div');
+        header.className = 'px-3 py-1.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-2 text-[11px] text-slate-500';
+        const infoText = [match.time, match.venue].filter(Boolean).join(' • ');
+        header.innerHTML = `
+          <span class="font-bold text-slate-600">${escapeHtml(roundLabel)}</span>
+          <button type="button" class="no-print inline-flex items-center gap-1 hover:text-indigo-600 transition truncate max-w-[125px]" title="Atur jadwal & lokasi">
+            <i data-lucide="clock" class="w-3 h-3 shrink-0"></i>
+            <span class="truncate">${infoText ? escapeHtml(infoText) : 'Atur jadwal'}</span>
+          </button>
+        `;
+        header.querySelector('button').addEventListener('click', () => openMatchInfoModal(roundIdx, matchIdx, isThirdPlace));
+        card.appendChild(header);
+
+        [1, 2].forEach(slotNum => {
+          const teamName = slotNum === 1 ? match.team1 : match.team2;
+          const scoreVal = slotNum === 1 ? match.score1 : match.score2;
+          const isWinner = match.winner === slotNum;
+          const isBye = teamName === 'BYE';
+
+          const row = document.createElement('div');
+          row.className = `px-3 py-2 flex items-center justify-between gap-2 ${
+            slotNum === 1 ? 'border-b border-slate-100' : ''
+          } ${isWinner ? 'bg-emerald-50/70' : ''} ${canPlay ? 'cursor-pointer hover:bg-indigo-50/40' : ''}`;
+
+          const nameWrap = document.createElement('div');
+          nameWrap.className = 'flex items-center gap-2 min-w-0 flex-1';
+
+          const indicator = document.createElement('span');
+          indicator.className = `w-2 h-2 rounded-full shrink-0 ${
+            isWinner ? 'bg-emerald-500' : isBye ? 'bg-slate-300' : teamName ? 'bg-indigo-400' : 'bg-slate-200'
+          }`;
+
+          const nameEl = document.createElement('span');
+          nameEl.className = `text-sm truncate ${
+            isWinner
+              ? 'font-bold text-emerald-900'
+              : isBye
+                ? 'italic text-slate-400 text-xs'
+                : teamName
+                  ? 'font-medium text-slate-800'
+                  : 'italic text-slate-400 text-xs'
+          }`;
+          nameEl.textContent = teamName || 'Menunggu pemenang';
+
+          nameWrap.appendChild(indicator);
+          nameWrap.appendChild(nameEl);
+
+          if (canPlay) {
+            nameWrap.title = 'Klik untuk memilih sebagai pemenang';
+            nameWrap.addEventListener('click', () => {
+              selectWinner(ev, match, slotNum, isThirdPlace);
+            });
+          }
+
+          row.appendChild(nameWrap);
+
+          if (!isBye && teamName) {
+            const scoreInput = document.createElement('input');
+            scoreInput.type = 'number';
+            scoreInput.min = '0';
+            scoreInput.max = '999';
+            scoreInput.placeholder = '-';
+            scoreInput.value = scoreVal !== null && scoreVal !== undefined ? scoreVal : '';
+            scoreInput.disabled = !canPlay;
+            scoreInput.className = `w-12 h-7 text-center text-xs font-bold rounded-lg border focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+              isWinner
+                ? 'border-emerald-300 bg-white text-emerald-800'
+                : 'border-slate-200 bg-slate-50 text-slate-700'
+            }`;
+            scoreInput.addEventListener('change', (e) => {
+              const val = e.target.value === '' ? null : Math.max(0, parseInt(e.target.value, 10) || 0);
+              if (slotNum === 1) match.score1 = val;
+              else match.score2 = val;
+
+              if (match.score1 !== null && match.score2 !== null) {
+                if (match.score1 > match.score2) {
+                  setWinnerAndPropagate(ev, match, 1, isThirdPlace);
+                } else if (match.score2 > match.score1) {
+                  setWinnerAndPropagate(ev, match, 2, isThirdPlace);
+                } else {
+                  match.winner = null;
+                  recomputeBracket(ev);
+                  saveState();
+                  renderAll();
+                  showToast('Skor seri! Klik nama tim untuk menentukan pemenang.', 'warning');
+                }
+              } else {
+                saveState();
+              }
+            });
+            row.appendChild(scoreInput);
+          }
+
+          card.appendChild(row);
+        });
+
+        return card;
+      }
+
+      function selectWinner(ev, match, slotNum, isThirdPlace) {
+        if (match.winner === slotNum) {
+          match.winner = null;
+        } else {
+          setWinnerAndPropagate(ev, match, slotNum, isThirdPlace);
+          return;
+        }
+        recomputeBracket(ev);
+        saveState();
+        renderAll();
+      }
+
+      function setWinnerAndPropagate(ev, match, slotNum, isThirdPlace) {
+        const prevWinner = match.winner;
+        match.winner = slotNum;
+        const isFinal = !isThirdPlace && ev.rounds[ev.rounds.length - 1][0]?.id === match.id;
+        recomputeBracket(ev);
+        saveState();
+        renderAll();
+        if (isFinal && prevWinner !== slotNum && typeof confetti === 'function') {
+          confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 } });
+          showToast(`Selamat! ${getWinnerName(match)} menjadi Juara 1!`, 'success');
+        }
+      }
+
+      function renderBracket(ev) {
+        const container = document.getElementById('bracket-container');
+        container.innerHTML = '';
+
+        const totalRounds = ev.rounds.length;
+        const CARD_HEIGHT = 112;
+        const BASE_GAP = 20;
+
+        ev.rounds.forEach((roundMatches, rIdx) => {
+          const col = document.createElement('div');
+          col.className = 'flex flex-col shrink-0';
+
+          const header = document.createElement('div');
+          header.className = 'mb-4 text-center';
+          header.innerHTML = `
+            <span class="inline-block px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold tracking-wide">
+              ${escapeHtml(getRoundTitle(rIdx, totalRounds))}
+            </span>
+          `;
+          col.appendChild(header);
+
+          const matchesWrap = document.createElement('div');
+          matchesWrap.className = 'flex flex-col justify-around flex-1';
+
+          const unitHeight = CARD_HEIGHT + BASE_GAP;
+          const slotHeight = unitHeight * Math.pow(2, rIdx);
+
+          roundMatches.forEach((match, mIdx) => {
+            const slot = document.createElement('div');
+            slot.className = 'relative flex items-center';
+            slot.style.height = `${slotHeight}px`;
+
+            const card = createMatchCard(ev, match, rIdx, mIdx, false);
+            slot.appendChild(card);
+
+            if (rIdx < totalRounds - 1) {
+              const isTopOfPair = mIdx % 2 === 0;
+              const connector = document.createElement('div');
+              connector.className = 'pointer-events-none absolute -right-8 sm:-right-12 w-8 sm:w-12';
+              if (isTopOfPair) {
+                connector.style.top = '50%';
+                connector.style.height = `${slotHeight / 2}px`;
+                connector.style.borderTop = '2px solid #cbd5e1';
+                connector.style.borderRight = '2px solid #cbd5e1';
+                connector.style.borderTopRightRadius = '8px';
+              } else {
+                connector.style.bottom = '50%';
+                connector.style.height = `${slotHeight / 2}px`;
+                connector.style.borderBottom = '2px solid #cbd5e1';
+                connector.style.borderRight = '2px solid #cbd5e1';
+                connector.style.borderBottomRightRadius = '8px';
+              }
+              slot.appendChild(connector);
+            }
+
+            if (rIdx > 0) {
+              const incoming = document.createElement('div');
+              incoming.className = 'pointer-events-none absolute -left-8 sm:-left-12 w-8 sm:w-12 top-1/2';
+              incoming.style.borderTop = '2px solid #cbd5e1';
+              slot.appendChild(incoming);
+            }
+
+            matchesWrap.appendChild(slot);
+          });
+
+          col.appendChild(matchesWrap);
+          container.appendChild(col);
+        });
+
+        const thirdContainer = document.getElementById('third-place-container');
+        if (ev.enableThirdPlace && ev.rounds.length >= 2) {
+          thirdContainer.classList.remove('hidden');
+          thirdContainer.innerHTML = `
+            <div class="flex items-center gap-2 mb-3">
+              <span class="px-3 py-1 rounded-full bg-orange-50 text-orange-700 text-xs font-bold">Perebutan Juara 3</span>
+              <span class="text-xs text-slate-400">Diisi otomatis dari tim yang kalah di Semifinal</span>
+            </div>
+          `;
+          thirdContainer.appendChild(createMatchCard(ev, ev.thirdPlace, ev.rounds.length - 1, 0, true));
+        } else {
+          thirdContainer.classList.add('hidden');
+          thirdContainer.innerHTML = '';
+        }
+
+        const wrap = document.getElementById('bracket-canvas-wrap');
+        wrap.style.transform = `scale(${state.zoom})`;
+        document.getElementById('zoom-label').textContent = `${Math.round(state.zoom * 100)}%`;
+      }
+
+      function renderAll() {
+        const ev = getActiveEvent();
+        if (!ev) return;
+        renderEventTabs();
+        renderEventHeader(ev);
+        renderPodium(ev);
+        renderBracket(ev);
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function openModal(id) {
+        const el = document.getElementById(id);
+        el.classList.remove('hidden');
+        el.classList.add('flex');
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function closeModal(id) {
+        const el = document.getElementById(id);
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+      }
+
+      function openConfirm(title, message, onOk) {
+        document.getElementById('confirm-title').textContent = title;
+        document.getElementById('confirm-message').textContent = message;
+        confirmCallback = onOk;
+        openModal('modal-confirm');
+      }
+
+      function renderModalTeamList() {
+        const list = document.getElementById('modal-team-list');
+        list.innerHTML = '';
+        document.getElementById('modal-team-count').textContent = draftTeams.length;
+        const targetSize = nextPowerOfTwo(Math.max(draftTeams.length, 2));
+        const byeCount = Math.max(0, targetSize - draftTeams.length);
+        document.getElementById('modal-slot-info').textContent =
+          `Bagan ${targetSize} Slot` + (byeCount > 0 ? ` (${byeCount} BYE)` : '');
+
+        if (draftTeams.length === 0) {
+          list.innerHTML = '<p class="text-xs text-slate-400 text-center py-4">Belum ada tim. Tambahkan tim di atas.</p>';
+          return;
+        }
+
+        draftTeams.forEach((team, idx) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center gap-2 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200';
+          row.innerHTML = `
+            <span class="text-xs font-bold text-slate-400 w-5">${idx + 1}.</span>
+            <input type="text" value="${escapeHtml(team)}" maxlength="40" class="flex-1 bg-transparent text-sm font-medium text-slate-800 focus:outline-none focus:bg-white focus:px-2 rounded" />
+            <button type="button" class="p-1 text-slate-400 hover:text-rose-600 transition" title="Hapus tim">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          `;
+          row.querySelector('input').addEventListener('input', (e) => {
+            draftTeams[idx] = e.target.value;
+          });
+          row.querySelector('button').addEventListener('click', () => {
+            draftTeams.splice(idx, 1);
+            renderModalTeamList();
+          });
+          list.appendChild(row);
+        });
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function openTeamManager() {
+        const ev = getActiveEvent();
+        draftTeams = [...ev.teams];
+        document.getElementById('bulk-paste-area').classList.add('hidden');
+        renderModalTeamList();
+        openModal('modal-teams');
+      }
+
+      function openMatchInfoModal(roundIdx, matchIdx, isThirdPlace) {
+        const ev = getActiveEvent();
+        const match = isThirdPlace ? ev.thirdPlace : ev.rounds[roundIdx][matchIdx];
+        editingMatchRef = { roundIdx, matchIdx, isThirdPlace };
+        document.getElementById('input-match-time').value = match.time || '';
+        document.getElementById('input-match-venue').value = match.venue || '';
+        openModal('modal-match-info');
+      }
+
+      document.querySelectorAll('[data-close-modal]').forEach(btn => {
+        btn.addEventListener('click', () => closeModal(btn.getAttribute('data-close-modal')));
+      });
+
+      document.getElementById('btn-confirm-cancel').addEventListener('click', () => {
+        confirmCallback = null;
+        closeModal('modal-confirm');
+      });
+
+      document.getElementById('btn-confirm-ok').addEventListener('click', () => {
+        const cb = confirmCallback;
+        confirmCallback = null;
+        closeModal('modal-confirm');
+        if (cb) cb();
+      });
+
+      document.getElementById('btn-manage-teams').addEventListener('click', openTeamManager);
+
+      document.getElementById('form-add-team').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = document.getElementById('input-team-name');
+        const val = input.value.trim();
+        if (!val) return;
+        if (draftTeams.length >= 16) {
+          showToast('Maksimal 16 tim per cabang lomba.', 'warning');
+          return;
+        }
+        draftTeams.push(val);
+        input.value = '';
+        renderModalTeamList();
+      });
+
+      document.querySelectorAll('[data-preset]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const count = parseInt(btn.getAttribute('data-preset'), 10);
+          const labels = [
+            'X-A', 'X-B', 'X-C', 'X-D',
+            'XI-A', 'XI-B', 'XI-C', 'XI-D',
+            'XII-A', 'XII-B', 'XII-C', 'XII-D',
+            'X-E', 'XI-E', 'XII-E', 'Tim OSIS'
+          ];
+          draftTeams = labels.slice(0, count);
+          renderModalTeamList();
+        });
+      });
+
+      document.getElementById('btn-toggle-bulk').addEventListener('click', () => {
+        const area = document.getElementById('bulk-paste-area');
+        area.classList.toggle('hidden');
+        if (!area.classList.contains('hidden')) {
+          document.getElementById('textarea-bulk-teams').value = draftTeams.join('\n');
+        }
+      });
+
+      document.getElementById('btn-apply-bulk').addEventListener('click', () => {
+        const raw = document.getElementById('textarea-bulk-teams').value;
+        const lines = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 16);
+        if (lines.length < 2) {
+          showToast('Masukkan minimal 2 nama tim.', 'warning');
+          return;
+        }
+        draftTeams = lines;
+        document.getElementById('bulk-paste-area').classList.add('hidden');
+        renderModalTeamList();
+      });
+
+      document.getElementById('btn-save-teams').addEventListener('click', () => {
+        const clean = draftTeams.map(s => s.trim()).filter(Boolean);
+        if (clean.length < 2) {
+          showToast('Minimal harus ada 2 tim peserta.', 'warning');
+          return;
+        }
+        const ev = getActiveEvent();
+        const rebuilt = buildBracketFromTeams(clean);
+        ev.teams = rebuilt.teams;
+        ev.rounds = rebuilt.rounds;
+        ev.thirdPlace = rebuilt.thirdPlace;
+        saveState();
+        closeModal('modal-teams');
+        renderAll();
+        showToast('Daftar tim & bagan diperbarui!', 'success');
+      });
+
+      document.getElementById('btn-shuffle-bracket').addEventListener('click', () => {
+        const ev = getActiveEvent();
+        openConfirm(
+          'Acak Bagan Pertandingan?',
+          'Urutan tim akan diundi ulang secara acak dan skor pertandingan saat ini akan direset.',
+          () => {
+            const shuffled = [...ev.teams];
+            for (let i = shuffled.length - 1; i > 0; i--) {
+              const j = Math.floor(Math.random() * (i + 1));
+              [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+            }
+            const rebuilt = buildBracketFromTeams(shuffled);
+            ev.teams = rebuilt.teams;
+            ev.rounds = rebuilt.rounds;
+            ev.thirdPlace = rebuilt.thirdPlace;
+            saveState();
+            renderAll();
+            showToast('Bagan berhasil diundi ulang!', 'success');
+          }
+        );
+      });
+
+      document.getElementById('btn-reset-scores').addEventListener('click', () => {
+        const ev = getActiveEvent();
+        openConfirm(
+          'Reset Semua Skor?',
+          `Semua skor dan pemenang pada cabang ${ev.name} akan dikosongkan, namun daftar tim tetap sama.`,
+          () => {
+            ev.rounds.forEach(round => {
+              round.forEach(m => {
+                m.score1 = null;
+                m.score2 = null;
+                m.winner = null;
+              });
+            });
+            if (ev.thirdPlace) {
+              ev.thirdPlace.score1 = null;
+              ev.thirdPlace.score2 = null;
+              ev.thirdPlace.winner = null;
+            }
+            recomputeBracket(ev);
+            saveState();
+            renderAll();
+            showToast('Skor pertandingan direset.', 'info');
+          }
+        );
+      });
+
+      document.getElementById('toggle-third-place').addEventListener('change', (e) => {
+        const ev = getActiveEvent();
+        ev.enableThirdPlace = e.target.checked;
+        recomputeBracket(ev);
+        saveState();
+        renderAll();
+      });
+
+      document.getElementById('btn-add-event').addEventListener('click', () => {
+        editingEventId = null;
+        document.getElementById('modal-event-title').textContent = 'Tambah Cabang Lomba';
+        document.getElementById('input-event-name').value = '';
+        document.getElementById('input-event-category').value = 'Olahraga';
+        document.getElementById('wrap-initial-teams').classList.remove('hidden');
+        openModal('modal-event');
+      });
+
+      document.getElementById('btn-edit-event-meta').addEventListener('click', () => {
+        const ev = getActiveEvent();
+        editingEventId = ev.id;
+        document.getElementById('modal-event-title').textContent = 'Ubah Info Cabang Lomba';
+        document.getElementById('input-event-name').value = ev.name;
+        document.getElementById('input-event-category').value = ev.category || 'Olahraga';
+        document.getElementById('wrap-initial-teams').classList.add('hidden');
+        openModal('modal-event');
+      });
+
+      document.getElementById('form-event').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('input-event-name').value.trim();
+        const category = document.getElementById('input-event-category').value;
+        if (!name) return;
+
+        if (editingEventId) {
+          const ev = state.events.find(x => x.id === editingEventId);
+          if (ev) {
+            ev.name = name;
+            ev.category = category;
+          }
+          showToast('Info lomba diperbarui.', 'success');
+        } else {
+          const size = parseInt(document.getElementById('input-event-size').value, 10) || 8;
+          const defaultTeams = Array.from({ length: size }, (_, i) => `Tim ${i + 1}`);
+          const newEv = {
+            id: uid('ev'),
+            name,
+            category,
+            enableThirdPlace: true,
+            ...buildBracketFromTeams(defaultTeams)
+          };
+          state.events.push(newEv);
+          state.activeEventId = newEv.id;
+          showToast(`Cabang "${name}" ditambahkan!`, 'success');
+        }
+        saveState();
+        closeModal('modal-event');
+        renderAll();
+      });
+
+      document.getElementById('btn-delete-event').addEventListener('click', () => {
+        if (state.events.length <= 1) {
+          showToast('Minimal harus ada 1 cabang lomba.', 'warning');
+          return;
+        }
+        const ev = getActiveEvent();
+        openConfirm(
+          `Hapus "${ev.name}"?`,
+          'Seluruh bagan dan skor untuk cabang lomba ini akan dihapus permanen.',
+          () => {
+            state.events = state.events.filter(x => x.id !== ev.id);
+            state.activeEventId = state.events[0].id;
+            saveState();
+            renderAll();
+            showToast('Cabang lomba dihapus.', 'info');
+          }
+        );
+      });
+
+      document.getElementById('form-match-info').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!editingMatchRef) return;
+        const ev = getActiveEvent();
+        const match = editingMatchRef.isThirdPlace
+          ? ev.thirdPlace
+          : ev.rounds[editingMatchRef.roundIdx][editingMatchRef.matchIdx];
+        match.time = document.getElementById('input-match-time').value.trim();
+        match.venue = document.getElementById('input-match-venue').value.trim();
+        saveState();
+        closeModal('modal-match-info');
+        renderAll();
+      });
+
+      document.getElementById('btn-zoom-in').addEventListener('click', () => {
+        state.zoom = Math.min(1.3, +(state.zoom + 0.1).toFixed(2));
+        saveState();
+        renderAll();
+      });
+      document.getElementById('btn-zoom-out').addEventListener('click', () => {
+        state.zoom = Math.max(0.6, +(state.zoom - 0.1).toFixed(2));
+        saveState();
+        renderAll();
+      });
+
+      document.getElementById('btn-print').addEventListener('click', () => {
+        window.print();
+      });
+
+      document.getElementById('btn-export-json').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'bagan-classmeet.json';
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Data bagan berhasil diunduh.', 'success');
+      });
+
+      document.getElementById('input-import-json').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+          try {
+            const parsed = JSON.parse(evt.target.result);
+            if (!parsed || !Array.isArray(parsed.events) || parsed.events.length === 0) {
+              throw new Error('Format tidak valid');
+            }
+            state = parsed;
+            state.activeEventId = state.activeEventId || state.events[0].id;
+            saveState();
+            renderAll();
+            showToast('Data bagan berhasil dimuat!', 'success');
+          } catch (err) {
+            showToast('Gagal membaca file JSON.', 'error');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      loadState();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
